@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bulk Image Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.0/FileSaver.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f2f5;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .custom-file-upload {
+            border: 2px dashed #cbd5e1;
+            display: inline-block;
+            padding: 6px 12px;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: background-color 0.2s;
+        }
+        .custom-file-upload:hover {
+            background-color: #e2e8f0;
+        }
+        /* Custom modal styles */
+        .modal-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            max-width: 90%;
+            width: 500px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-6xl">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-900">Bulk Image Generator</h1>
+            <p class="mt-2 text-lg text-gray-600">Unleash your creativity. Generate stunning, high-quality images from text prompts in seconds.</p>
+        </header>
+
+        <!-- Main Content -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Controls Column -->
+            <div class="lg:col-span-1 bg-white p-6 rounded-xl shadow-lg">
+                <div class="space-y-6">
+                    <!-- API Key -->
+                    <div>
+                        <label for="apiKey" class="block text-sm font-medium text-gray-700 mb-1">Gemini API Key</label>
+                        <input type="password" id="apiKey" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="Enter your API key">
+                        <p class="text-xs text-gray-500 mt-1">Your key is stored only in your browser.</p>
+                    </div>
+
+                    <!-- Prompts Input -->
+                    <div>
+                        <label for="prompts" class="block text-sm font-medium text-gray-700 mb-1">Enter Prompts (one per line)</label>
+                        <textarea id="prompts" rows="8" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="a majestic lion in a snowy forest&#10;a futuristic city skyline at sunset&#10;a surreal underwater castle"></textarea>
+                    </div>
+
+                    <!-- File Upload -->
+                    <div class="text-center">
+                        <span class="text-sm text-gray-500">OR</span>
+                        <label for="file-upload" class="custom-file-upload mt-2 block">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 inline-block mr-2 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                            </svg>
+                            Upload .txt file
+                        </label>
+                        <input id="file-upload" type="file" class="hidden" accept=".txt">
+                        <p id="file-name" class="text-xs text-gray-500 mt-1"></p>
+                    </div>
+                    
+                    <!-- Style Input -->
+                    <div>
+                        <label for="style" class="block text-sm font-medium text-gray-700 mb-1">Style Prefix</label>
+                        <input type="text" id="style" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="e.g., cinematic, photorealistic, 3d render">
+                        <p class="text-xs text-gray-500 mt-1">This style will be added to every prompt.</p>
+                    </div>
+
+                    <!-- Aspect Ratio -->
+                    <div>
+                        <label for="aspectRatio" class="block text-sm font-medium text-gray-700 mb-1">Aspect Ratio</label>
+                        <select id="aspectRatio" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                            <option value="1:1">1:1 (Square)</option>
+                            <option value="16:9">16:9 (Widescreen)</option>
+                            <option value="9:16">9:16 (Portrait)</option>
+                            <option value="4:3">4:3 (Standard)</option>
+                            <option value="3:4">3:4 (Tall)</option>
+                        </select>
+                         <p class="text-xs text-gray-500 mt-1">Note: The generated image will be cropped to the selected ratio.</p>
+                    </div>
+
+                    <!-- Generate Button -->
+                    <button id="generateBtn" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-transform transform hover:scale-105 disabled:bg-gray-400 disabled:cursor-not-allowed">
+                        Generate Images
+                    </button>
+                </div>
+            </div>
+
+            <!-- Image Gallery Column -->
+            <div class="lg:col-span-2">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-bold text-gray-800">Generated Images</h2>
+                    <button id="downloadBtn" class="bg-green-600 text-white font-bold py-2 px-4 rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                        Download All (.zip)
+                    </button>
+                </div>
+                <div id="imageGallery" class="bg-white p-4 rounded-xl shadow-lg min-h-[60vh] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    <!-- Images will be inserted here -->
+                    <div id="placeholder" class="col-span-full flex flex-col items-center justify-center text-center text-gray-500 h-full">
+                         <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        <p class="font-semibold">Your generated images will appear here.</p>
+                        <p class="text-sm">Enter your prompts and click "Generate Images" to start.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Promotional Note -->
+        <div class="text-center mt-8 p-4 bg-indigo-100 border border-indigo-200 rounded-lg">
+            <p class="font-semibold text-indigo-800">Like and comment <span class="font-bold">IMAGEN</span> to get the AI Image Gen Gallery.</p>
+        </div>
+    </div>
+
+    <!-- Modal for errors -->
+    <div id="errorModal" class="modal-backdrop hidden">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold text-red-600 mb-4">Error</h3>
+            <p id="errorMessage" class="text-gray-700"></p>
+            <button id="closeModalBtn" class="mt-6 bg-red-500 text-white font-bold py-2 px-6 rounded-md hover:bg-red-600">Close</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM Elements
+            const apiKeyInput = document.getElementById('apiKey');
+            const promptsTextarea = document.getElementById('prompts');
+            const fileUpload = document.getElementById('file-upload');
+            const fileNameDisplay = document.getElementById('fileName');
+            const styleInput = document.getElementById('style');
+            const aspectRatioSelect = document.getElementById('aspectRatio');
+            const generateBtn = document.getElementById('generateBtn');
+            const downloadBtn = document.getElementById('downloadBtn');
+            const imageGallery = document.getElementById('imageGallery');
+            const galleryPlaceholder = document.getElementById('placeholder');
+            
+            // Modal elements
+            const errorModal = document.getElementById('errorModal');
+            const errorMessage = document.getElementById('errorMessage');
+            const closeModalBtn = document.getElementById('closeModalBtn');
+
+            let generatedImagesData = [];
+
+            // --- Event Listeners ---
+
+            // Handle file upload
+            fileUpload.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file && file.type === 'text/plain') {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        promptsTextarea.value = e.target.result;
+                        fileNameDisplay.textContent = `Loaded: ${file.name}`;
+                    };
+                    reader.readAsText(file);
+                } else {
+                    showErrorModal('Please upload a valid .txt file.');
+                    fileNameDisplay.textContent = '';
+                }
+            });
+
+            // Handle Generate button click
+            generateBtn.addEventListener('click', handleGeneration);
+
+            // Handle Download button click
+            downloadBtn.addEventListener('click', handleDownload);
+
+            // Handle Modal close
+            closeModalBtn.addEventListener('click', () => {
+                errorModal.classList.add('hidden');
+            });
+
+            // --- Core Functions ---
+
+            /**
+             * Main function to orchestrate the image generation process.
+             */
+            async function handleGeneration() {
+                const apiKey = apiKeyInput.value.trim();
+                const prompts = promptsTextarea.value.trim().split('\n').filter(p => p.trim() !== '');
+                const style = styleInput.value.trim();
+
+                if (!apiKey) {
+                    showErrorModal('Please enter your Gemini API key.');
+                    return;
+                }
+                if (prompts.length === 0) {
+                    showErrorModal('Please enter at least one prompt.');
+                    return;
+                }
+
+                setLoadingState(true);
+                clearGallery();
+                generatedImagesData = [];
+
+                const generationPromises = prompts.map((prompt, index) => 
+                    generateImageWithRetry(prompt, style, apiKey, index)
+                );
+
+                await Promise.all(generationPromises);
+
+                setLoadingState(false);
+                if (generatedImagesData.length > 0) {
+                    downloadBtn.disabled = false;
+                }
+                if (imageGallery.childElementCount === 0) {
+                    galleryPlaceholder.classList.remove('hidden');
+                }
+            }
+
+            /**
+             * Generates a single image using the API, with retry logic.
+             * @param {string} prompt - The user's text prompt.
+             * @param {string} style - The style prefix.
+             * @param {string} apiKey - The user's API key.
+             * @param {number} index - The index of the prompt for display purposes.
+             */
+            async function generateImageWithRetry(prompt, style, apiKey, index) {
+                const fullPrompt = style ? `${style}, ${prompt}` : prompt;
+                const card = createImageCard(index, fullPrompt);
+                imageGallery.appendChild(card);
+
+                const maxRetries = 3;
+                let attempt = 0;
+                while (attempt < maxRetries) {
+                    try {
+                        const base64Data = await callImageAPI(fullPrompt, apiKey);
+                        const imageUrl = `data:image/png;base64,${base64Data}`;
+                        
+                        const croppedImageUrl = await cropImage(imageUrl, aspectRatioSelect.value);
+
+                        updateImageCardSuccess(card, croppedImageUrl, prompt);
+                        generatedImagesData.push({ name: `image_${index + 1}_${prompt.substring(0,20).replace(/ /g,"_")}.png`, data: croppedImageUrl });
+                        return; // Success, exit retry loop
+                    } catch (error) {
+                        console.error(`Error generating image for prompt "${prompt}" (Attempt ${attempt + 1}):`, error);
+                        attempt++;
+                        if (attempt >= maxRetries) {
+                            updateImageCardError(card, `Failed to generate image after ${maxRetries} attempts.`);
+                        } else {
+                            await new Promise(resolve => setTimeout(resolve, 1000 * Math.pow(2, attempt))); // Exponential backoff
+                        }
+                    }
+                }
+            }
+
+            /**
+             * Makes the actual fetch call to the Gemini API.
+             * @param {string} prompt - The full, combined prompt.
+             * @param {string} apiKey - The user's API key.
+             * @returns {Promise<string>} - A promise that resolves with the base64 encoded image data.
+             */
+            async function callImageAPI(prompt, apiKey) {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview-image-generation:generateContent?key=${apiKey}`;
+                
+                const payload = {
+                    contents: [{
+                        parts: [{ text: prompt }]
+                    }],
+                    generationConfig: {
+                        responseModalities: ['TEXT', 'IMAGE']
+                    },
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorBody = await response.json();
+                    throw new Error(`API Error: ${response.status} ${response.statusText} - ${errorBody.error?.message || 'Unknown error'}`);
+                }
+
+                const result = await response.json();
+                
+                const base64Data = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+
+                if (base64Data) {
+                    return base64Data;
+                } else {
+                    throw new Error('Invalid API response structure or no image generated.');
+                }
+            }
+            
+            /**
+             * Crops an image to a specified aspect ratio.
+             * @param {string} imageUrl - The data URL of the image to crop.
+             * @param {string} aspectRatio - The desired aspect ratio (e.g., "16:9").
+             * @returns {Promise<string>} - A promise that resolves with the cropped image data URL.
+             */
+            function cropImage(imageUrl, aspectRatio) {
+                return new Promise((resolve, reject) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const [ratioW, ratioH] = aspectRatio.split(':').map(Number);
+                        
+                        let sourceX = 0, sourceY = 0;
+                        let sourceWidth = img.width;
+                        let sourceHeight = img.height;
+
+                        const currentRatio = img.width / img.height;
+                        const targetRatio = ratioW / ratioH;
+
+                        if (currentRatio > targetRatio) { // Image is wider than target
+                            sourceWidth = img.height * targetRatio;
+                            sourceX = (img.width - sourceWidth) / 2;
+                        } else if (currentRatio < targetRatio) { // Image is taller than target
+                            sourceHeight = img.width / targetRatio;
+                            sourceY = (img.height - sourceHeight) / 2;
+                        }
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = sourceWidth;
+                        canvas.height = sourceHeight;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, sourceWidth, sourceHeight);
+                        
+                        resolve(canvas.toDataURL('image/png'));
+                    };
+                    img.onerror = reject;
+                    img.src = imageUrl;
+                });
+            }
+
+            /**
+             * Handles the creation and download of the ZIP file.
+             */
+            async function handleDownload() {
+                if (generatedImagesData.length === 0) {
+                    showErrorModal("No images to download.");
+                    return;
+                }
+
+                const zip = new JSZip();
+                generatedImagesData.forEach(imgData => {
+                    const base64String = imgData.data.split(',')[1];
+                    zip.file(imgData.name, base64String, { base64: true });
+                });
+
+                try {
+                    const content = await zip.generateAsync({ type: "blob" });
+                    saveAs(content, "generated_images.zip");
+                } catch (error) {
+                    console.error("Error creating ZIP file:", error);
+                    showErrorModal("Could not create the ZIP file.");
+                }
+            }
+
+
+            // --- UI Helper Functions ---
+
+            /**
+             * Manages the loading state of the application.
+             * @param {boolean} isLoading - True to enter loading state, false to exit.
+             */
+            function setLoadingState(isLoading) {
+                generateBtn.disabled = isLoading;
+                if (isLoading) {
+                    generateBtn.innerHTML = '<div class="loader mx-auto" style="width: 24px; height: 24px; border-width: 3px;"></div>';
+                } else {
+                    generateBtn.textContent = 'Generate Images';
+                }
+            }
+            
+            /**
+             * Clears the image gallery of previous results.
+             */
+            function clearGallery() {
+                imageGallery.innerHTML = '';
+                galleryPlaceholder.classList.add('hidden');
+            }
+
+            /**
+             * Creates an initial placeholder card for an image being generated.
+             * @param {number} index - The index of the image.
+             * @param {string} prompt - The full prompt for the image.
+             * @returns {HTMLElement} - The created card element.
+             */
+            function createImageCard(index, prompt) {
+                const card = document.createElement('div');
+                card.className = 'relative group border border-gray-200 rounded-lg overflow-hidden aspect-w-1 aspect-h-1';
+                card.innerHTML = `
+                    <div class="absolute inset-0 bg-gray-100 flex flex-col items-center justify-center p-4">
+                        <div class="loader"></div>
+                        <p class="text-sm text-gray-600 mt-4 text-center">Generating #${index + 1}...</p>
+                        <p class="text-xs text-gray-500 mt-1 text-center truncate w-full" title="${prompt}">${prompt}</p>
+                    </div>
+                `;
+                return card;
+            }
+
+            /**
+             * Updates a card with the successfully generated image.
+             * @param {HTMLElement} card - The card element to update.
+             * @param {string} imageUrl - The data URL of the generated image.
+             * @param {string} prompt - The original prompt.
+             */
+            function updateImageCardSuccess(card, imageUrl, prompt) {
+                card.innerHTML = `
+                    <img src="${imageUrl}" alt="${prompt}" class="w-full h-full object-cover">
+                    <div class="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-60 transition-all duration-300 flex items-end p-2">
+                        <p class="text-white text-xs opacity-0 group-hover:opacity-100">${prompt}</p>
+                    </div>
+                `;
+            }
+
+            /**
+             * Updates a card to show an error state.
+             * @param {HTMLElement} card - The card element to update.
+             * @param {string} message - The error message to display.
+             */
+            function updateImageCardError(card, message) {
+                card.innerHTML = `
+                    <div class="absolute inset-0 bg-red-100 flex flex-col items-center justify-center p-4 text-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-red-500" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                        </svg>
+                        <p class="text-sm font-semibold text-red-700 mt-2">Generation Failed</p>
+                        <p class="text-xs text-red-600 mt-1">${message}</p>
+                    </div>
+                `;
+            }
+            
+            /**
+             * Displays the error modal with a specific message.
+             * @param {string} message - The error message to show.
+             */
+            function showErrorModal(message) {
+                errorMessage.textContent = message;
+                errorModal.classList.remove('hidden');
+            }
+
+        });
+    </script>
+</body>
+</html>
